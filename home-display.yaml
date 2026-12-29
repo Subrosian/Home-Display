@@ -12,4 +12,5 @@ packages:
   audio: !include packages/audio-waveshare-7b.yaml
   network: !include packages/network.yaml
   voice: !include packages/voice.yaml
+  timers: !include packages/timers.yaml
   ui: !include packages/ui.yaml

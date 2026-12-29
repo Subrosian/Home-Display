@@ -1,4 +1,6 @@
 #pragma once
+// Modified for Home Display: "Show password" box added by tools/make_setup_page.py (2026-12-29).
+// Copyright (c) 2019 ESPHome, GPLv3. See LICENSES/ESPHome.txt.
 // Generated from https://github.com/esphome/esphome-webserver
 
 #include "esphome/core/hal.h"

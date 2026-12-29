@@ -10,7 +10,7 @@ media_player:
       format: FLAC
       sample_rate: 48000
       num_channels: 1
-    files:
+    files: # the alarm sound is added in timers.yaml
       - id: wake_sound
         file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/wake_word_triggered.flac
 
@@ -45,21 +45,19 @@ micro_wake_word:
       id: hey_mycroft
     - model: https://github.com/kahrendt/microWakeWord/releases/download/stop/stop.json
       id: stop_word
-      internal: true # only listened for during replies, see listen_during_reply
+      internal: true # only listened for during replies and alarms
   on_wake_word_detected:
     - logger.log:
         level: INFO
         format: "Wake word: %s"
         args: ["wake_word.c_str()"]
-    - if:
-        condition:
-          lambda: return id(stop_word).get_wake_word() == wake_word;
-        then:
-          - script.execute: cancel_voice
-        else:
-          - script.execute:
-              id: start_listening
-              wake_word: !lambda "return wake_word;"
+    - lambda: |-
+        if (id(alarm_on))
+          id(stop_alarm).execute(); // any wake word, or "stop"
+        else if (wake_word == id(stop_word).get_wake_word())
+          id(cancel_voice).execute();
+        else
+          id(start_listening).execute(wake_word);
 
 script:
   - id: start_listening
@@ -95,8 +93,24 @@ script:
       - voice_assistant.start:
           wake_word: !lambda "return wake_word;"
 
-  # While a reply plays: "stop" works on its own, and the wake words are more sensitive,
-  # because they have to be heard over the speaker. Cutoffs are 0-255, from Voice PE.
+  # While a reply or an alarm plays: "stop" works on its own, and the wake words are more
+  # sensitive, because they have to be heard over the speaker. Cutoffs are 0-255, from Voice PE.
+  - id: hear_over_speaker
+    then:
+      - micro_wake_word.enable_model: stop_word
+      - lambda: |-
+          id(okay_nabu).set_probability_cutoff(143);
+          id(hey_jarvis).set_probability_cutoff(212);
+          id(hey_mycroft).set_probability_cutoff(237);
+
+  - id: hear_normally
+    then:
+      - micro_wake_word.disable_model: stop_word
+      - lambda: |-
+          id(okay_nabu).set_probability_cutoff(217);
+          id(hey_jarvis).set_probability_cutoff(247);
+          id(hey_mycroft).set_probability_cutoff(242);
+
   - id: listen_during_reply
     mode: restart
     then:
@@ -105,20 +119,16 @@ script:
             media_player.is_announcing: player
           timeout: 5s
       - delay: 500ms
-      - micro_wake_word.enable_model: stop_word
-      - lambda: |-
-          id(okay_nabu).set_probability_cutoff(143);
-          id(hey_jarvis).set_probability_cutoff(212);
-          id(hey_mycroft).set_probability_cutoff(237);
+      - script.execute: hear_over_speaker
       - wait_until:
           condition:
             not:
               media_player.is_announcing: player
-      - micro_wake_word.disable_model: stop_word
-      - lambda: |-
-          id(okay_nabu).set_probability_cutoff(217);
-          id(hey_jarvis).set_probability_cutoff(247);
-          id(hey_mycroft).set_probability_cutoff(242);
+      - if:
+          condition:
+            lambda: "return !id(alarm_on);"
+          then:
+            - script.execute: hear_normally
 
   - id: cancel_voice
     then:
@@ -142,7 +152,11 @@ script:
                   media_player.is_announcing: player
           timeout: 120s
       - delay: 4s
-      - lvgl.page.show: home_page
+      - if: # an alarm may have started meanwhile
+          condition:
+            lambda: "return !id(alarm_on);"
+          then:
+            - lvgl.page.show: home_page
 
 voice_assistant:
   id: assistant

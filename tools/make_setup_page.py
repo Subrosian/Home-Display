@@ -30,5 +30,11 @@ rows = [", ".join(f"0x{b:02x}" for b in data[i : i + 19]) for i in range(0, len(
 header = header[: match.start(2)] + "\n    " + ",\n    ".join(rows) + header[match.start(3) :]
 
 shutil.copytree(SRC, DST, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+header = header.replace(
+    "#pragma once\n",
+    "#pragma once\n// Modified for Home Display: \"Show password\" box added by tools/make_setup_page.py (2026-12-29).\n"
+    "// Copyright (c) 2019 ESPHome, GPLv3. See LICENSES/ESPHome.txt.\n",
+    1,
+)
 (DST / "captive_index.h").write_text(header)
 print(f"Wrote {DST} ({len(data)} byte page)")
