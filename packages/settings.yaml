@@ -1,0 +1,267 @@
+# The settings web page (http://<address on the screen>), night mode and changing Wi-Fi.
+# The same settings show up in Home Assistant.
+
+esphome:
+  includes:
+    - firmware/night.h
+    - <nvs.h>
+
+web_server:
+  version: 3
+  local: true # works without internet
+  log: false
+  auth:
+    type: digest
+    username: admin
+    password: !secret web_password
+  sorting_groups:
+    - {id: group_screen, name: "Screen and sound", sorting_weight: 10}
+    - {id: group_night, name: "Night mode", sorting_weight: 20}
+    - {id: group_voice, name: "Voice", sorting_weight: 30}
+    - {id: group_device, name: "Wi-Fi and device", sorting_weight: 40}
+
+number:
+  - platform: template
+    id: day_brightness
+    name: Screen brightness
+    icon: mdi:brightness-6
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 5
+    max_value: 100
+    step: 1
+    mode: slider
+    optimistic: true
+    restore_value: true
+    initial_value: 75
+    web_server: {sorting_group_id: group_screen, sorting_weight: 1}
+  - platform: template
+    id: volume
+    name: Volume
+    icon: mdi:volume-high
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 0
+    max_value: 100
+    step: 1
+    mode: slider
+    update_interval: 1s
+    lambda: |-
+      float now = roundf(id(player).volume * 100);
+      if (id(volume).has_state() && now == id(volume).state)
+        return {};
+      return now;
+    set_action:
+      - media_player.volume_set:
+          id: player
+          volume: !lambda "return x / 100.0f;"
+    web_server: {sorting_group_id: group_screen, sorting_weight: 2}
+  - platform: template
+    id: night_brightness
+    name: Night brightness
+    icon: mdi:brightness-4
+    entity_category: config
+    unit_of_measurement: "%"
+    min_value: 1
+    max_value: 100
+    step: 1
+    mode: slider
+    optimistic: true
+    restore_value: true
+    initial_value: 5
+    web_server: {sorting_group_id: group_night, sorting_weight: 4}
+
+switch:
+  - platform: template
+    id: night_mode
+    name: Night mode
+    icon: mdi:weather-night
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    web_server: {sorting_group_id: group_night, sorting_weight: 1}
+  - id: !extend mic_on
+    web_server: {sorting_group_id: group_voice, sorting_weight: 2}
+
+datetime:
+  - platform: template
+    id: night_start
+    name: Night starts
+    type: time
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "22:00:00"
+    web_server: {sorting_group_id: group_night, sorting_weight: 2}
+  - platform: template
+    id: night_end
+    name: Night ends
+    type: time
+    entity_category: config
+    optimistic: true
+    restore_value: true
+    initial_value: "07:00:00"
+    web_server: {sorting_group_id: group_night, sorting_weight: 3}
+
+select:
+  - platform: template
+    id: wake_word_choice
+    name: Wake word
+    icon: mdi:account-voice
+    entity_category: config
+    options: ["Okay Nabu", "Hey Jarvis", "Hey Mycroft"]
+    update_interval: 2s # Home Assistant can change it too
+    lambda: |-
+      std::string now = id(okay_nabu).is_enabled() ? "Okay Nabu" : id(hey_jarvis).is_enabled() ? "Hey Jarvis" : "Hey Mycroft";
+      if (id(wake_word_choice).has_state() && now == id(wake_word_choice).current_option())
+        return {};
+      return now;
+    set_action:
+      - lambda: |-
+          auto use = [](micro_wake_word::WakeWordModel *model, bool on) {
+            if (on)
+              model->enable();
+            else
+              model->disable();
+          };
+          use(id(okay_nabu), x == "Okay Nabu");
+          use(id(hey_jarvis), x == "Hey Jarvis");
+          use(id(hey_mycroft), x == "Hey Mycroft");
+          id(wake_word_choice).publish_state(x);
+    web_server: {sorting_group_id: group_voice, sorting_weight: 1}
+
+button:
+  - platform: template
+    name: Change Wi-Fi
+    icon: mdi:wifi-cog
+    entity_category: config
+    web_server: {sorting_group_id: group_device, sorting_weight: 1}
+    on_press: # only asks; it has to be confirmed on the screen
+      - if:
+          condition:
+            lambda: "return !id(alarm_on);"
+          then:
+            - lvgl.page.show: wifi_page
+            - script.execute: close_wifi_page
+  - id: !extend restart_button
+    web_server: {sorting_group_id: group_device, sorting_weight: 2}
+
+sensor:
+  - id: !extend signal_sensor
+    web_server: {sorting_group_id: group_device, sorting_weight: 4}
+  - id: !extend uptime_sensor
+    web_server: {sorting_group_id: group_device, sorting_weight: 5}
+
+update:
+  - id: !extend wifi_chip_update
+    web_server: {sorting_group_id: group_device, sorting_weight: 6}
+
+script:
+  - id: close_wifi_page
+    mode: restart
+    then:
+      - delay: 60s
+      - if:
+          condition:
+            lvgl.page.is_showing: wifi_page
+          then:
+            - lvgl.page.show: home_page
+
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          // Dim at night, unless the screen was just touched or shows more than the clock
+          static float last = -1;
+          auto now = id(ha_time).now();
+          bool dim = id(night_mode).state && now.is_valid() &&
+                     is_night(now.hour * 60 + now.minute, id(night_start).hour * 60 + id(night_start).minute,
+                              id(night_end).hour * 60 + id(night_end).minute) &&
+                     lv_display_get_inactive_time(nullptr) > 15000 && id(home_page)->is_showing();
+          float want = (dim ? id(night_brightness).state : id(day_brightness).state) / 100.0f;
+          if (want != last && want > 0) {
+            last = want;
+            ESP_LOGI("settings", "Screen at %.0f%%%s", want * 100, dim ? " for the night" : "");
+            id(backlight).turn_on().set_brightness(want).perform();
+          }
+  - interval: 1s
+    then:
+      - lambda: |-
+          // Keep the sliders on the clock page right when a setting is changed elsewhere
+          auto sync = [](lv_obj_t *slider, float value) {
+            if (!std::isnan(value) && !lv_slider_is_dragged(slider) && lv_slider_get_value(slider) != (int) value)
+              lv_slider_set_value(slider, (int) value, LV_ANIM_OFF);
+          };
+          sync(id(brightness_slider), id(day_brightness).state);
+          sync(id(volume_slider), id(volume).state);
+
+lvgl:
+  pages:
+    - id: wifi_page
+      bg_color: 0x0B0E14
+      scrollable: false
+      widgets:
+        - label:
+            align: TOP_MID
+            y: 70
+            text: "Change Wi-Fi?"
+            text_font: font_reply
+            text_color: 0xFFFFFF
+        - label:
+            id: wifi_note
+            align: TOP_MID
+            y: 160
+            width: 820
+            text_align: CENTER
+            long_mode: WRAP
+            text: "I'll forget the current Wi-Fi and restart. Then join \"Home Display Setup\" from your phone to pick another one. The password will be on this screen."
+            text_font: font_medium
+            text_color: 0xA9B4C6
+        - button:
+            align: BOTTOM_MID
+            x: -220
+            y: -60
+            width: 380
+            height: 110
+            radius: 55
+            bg_color: 0x2563EB
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Keep it"
+                  text_font: font_medium
+                  text_color: 0xFFFFFF
+            on_click:
+              - lvgl.page.show: home_page
+        - button:
+            align: BOTTOM_MID
+            x: 220
+            y: -60
+            width: 380
+            height: 110
+            radius: 55
+            bg_color: 0x334155
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Change Wi-Fi"
+                  text_font: font_medium
+                  text_color: 0xFFFFFF
+            on_click:
+              # ESPHome has no action to forget Wi-Fi. This removes only its saved entry (the number
+              # is from wifi_component.cpp), so the Home Assistant link and settings stay.
+              - lambda: |-
+                  nvs_handle_t store;
+                  esp_err_t err = nvs_open("esphome", NVS_READWRITE, &store);
+                  if (err == ESP_OK) {
+                    err = nvs_erase_key(store, "88491487");
+                    if (err == ESP_OK)
+                      err = nvs_commit(store);
+                    nvs_close(store);
+                  }
+                  if (err == ESP_OK) {
+                    App.safe_reboot();
+                  } else {
+                    ESP_LOGE("settings", "Can't forget Wi-Fi: %s", esp_err_to_name(err));
+                    lv_label_set_text(id(wifi_note), "That didn't work. Your Wi-Fi is unchanged.");
+                  }

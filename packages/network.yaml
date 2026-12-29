@@ -46,14 +46,17 @@ time:
 
 button:
   - platform: restart
+    id: restart_button
     name: Restart
     entity_category: config
 
 sensor:
   - platform: uptime
+    id: uptime_sensor
     name: Uptime
     entity_category: diagnostic
   - platform: wifi_signal
+    id: signal_sensor
     name: Wi-Fi signal
     update_interval: 60s
     entity_category: diagnostic
@@ -63,4 +66,5 @@ text_sensor:
     ip_address:
       name: IP address
       id: ip_text
+      web_server: {sorting_group_id: group_device, sorting_weight: 3} # group is in settings.yaml
       entity_category: diagnostic

@@ -66,9 +66,9 @@ lvgl:
             max_value: 100
             value: 75
             on_release:
-              - light.turn_on:
-                  id: backlight
-                  brightness: !lambda "return x / 100.0f;"
+              - number.set:
+                  id: day_brightness
+                  value: !lambda "return x;"
         - label:
             align: CENTER
             x: -270
@@ -276,7 +276,7 @@ interval:
                 then:
                   - lvgl.label.update:
                       id: status_label
-                      text: !lambda 'return "Home Assistant connected\nAddress: " + id(ip_text).state;'
+                      text: !lambda 'return "Home Assistant connected\nSettings: http://" + id(ip_text).state;'
                 else:
                   - lvgl.label.update:
                       id: status_label
