@@ -37,7 +37,11 @@ It is a hobby project with no warranty. Review it yourself before relying on it,
 
 ## Licenses and credits
 
-This project's own code has no license chosen yet. The work of others keeps its own license.
+Copyright (C) 2026 Subrosian
+
+This project's own code is licensed under the GNU General Public License, version 3: [text](LICENSE). You can use, change and share it. If you share it or something built from it, you must do so under the same license and include the source. It comes with no warranty.
+
+The work of others keeps its own license, as listed here.
 
 ### Included in this repository
 
