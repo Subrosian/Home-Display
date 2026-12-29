@@ -1,0 +1,15 @@
+# Home Display: Home Assistant voice satellite with a screen.
+# Board: Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7", 1024x600)
+
+esphome:
+  name: home-display
+  friendly_name: Home Display
+  name_add_mac_suffix: true
+  min_version: 2026.12.2
+
+packages:
+  board: !include packages/board-waveshare-7b.yaml
+  audio: !include packages/audio-waveshare-7b.yaml
+  network: !include packages/network.yaml
+  voice: !include packages/voice.yaml
+  ui: !include packages/ui.yaml

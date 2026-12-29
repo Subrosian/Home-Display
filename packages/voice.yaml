@@ -1,0 +1,208 @@
+# Wake word and Home Assistant's voice assistant.
+
+media_player:
+  - platform: speaker
+    id: player
+    name: Speaker
+    volume_initial: 60%
+    announcement_pipeline:
+      speaker: voice_speaker
+      format: FLAC
+      sample_rate: 48000
+      num_channels: 1
+    files:
+      - id: wake_sound
+        file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/wake_word_triggered.flac
+
+switch:
+  - platform: template
+    id: mic_on
+    name: Microphone
+    icon: mdi:microphone
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - if:
+          condition:
+            api.connected:
+          then:
+            - micro_wake_word.start:
+    on_turn_off:
+      - voice_assistant.stop:
+      - micro_wake_word.stop:
+
+micro_wake_word:
+  id: wake
+  microphone: mic
+  stop_after_detection: false # keep listening, so the wake word can interrupt a reply
+  vad:
+  models: # the first is on by default; Home Assistant can pick another
+    - model: https://github.com/kahrendt/microWakeWord/releases/download/okay_nabu_20241226.3/okay_nabu.json
+      id: okay_nabu
+    - model: hey_jarvis
+      id: hey_jarvis
+    - model: hey_mycroft
+      id: hey_mycroft
+    - model: https://github.com/kahrendt/microWakeWord/releases/download/stop/stop.json
+      id: stop_word
+      internal: true # only listened for during replies, see listen_during_reply
+  on_wake_word_detected:
+    - logger.log:
+        level: INFO
+        format: "Wake word: %s"
+        args: ["wake_word.c_str()"]
+    - if:
+        condition:
+          lambda: return id(stop_word).get_wake_word() == wake_word;
+        then:
+          - script.execute: cancel_voice
+        else:
+          - script.execute:
+              id: start_listening
+              wake_word: !lambda "return wake_word;"
+
+script:
+  - id: start_listening
+    mode: single
+    parameters:
+      wake_word: string
+    then:
+      - script.stop: voice_finished
+      # Cut off a reply or a question that is still going
+      - if:
+          condition:
+            media_player.is_announcing: player
+          then:
+            - media_player.stop:
+                id: player
+                announcement: true
+      - if:
+          condition:
+            voice_assistant.is_running:
+          then:
+            - voice_assistant.stop:
+            - wait_until:
+                condition:
+                  not:
+                    voice_assistant.is_running:
+                timeout: 2s
+      - script.execute: show_listening
+      - media_player.speaker.play_on_device_media_file:
+          id: player
+          media_file: wake_sound
+          announcement: true
+      - delay: 300ms
+      - voice_assistant.start:
+          wake_word: !lambda "return wake_word;"
+
+  # While a reply plays: "stop" works on its own, and the wake words are more sensitive,
+  # because they have to be heard over the speaker. Cutoffs are 0-255, from Voice PE.
+  - id: listen_during_reply
+    mode: restart
+    then:
+      - wait_until:
+          condition:
+            media_player.is_announcing: player
+          timeout: 5s
+      - delay: 500ms
+      - micro_wake_word.enable_model: stop_word
+      - lambda: |-
+          id(okay_nabu).set_probability_cutoff(143);
+          id(hey_jarvis).set_probability_cutoff(212);
+          id(hey_mycroft).set_probability_cutoff(237);
+      - wait_until:
+          condition:
+            not:
+              media_player.is_announcing: player
+      - micro_wake_word.disable_model: stop_word
+      - lambda: |-
+          id(okay_nabu).set_probability_cutoff(217);
+          id(hey_jarvis).set_probability_cutoff(247);
+          id(hey_mycroft).set_probability_cutoff(242);
+
+  - id: cancel_voice
+    then:
+      - voice_assistant.stop:
+      - media_player.stop:
+          id: player
+          announcement: true
+      - script.stop: voice_finished
+      - lvgl.page.show: home_page
+
+  - id: voice_finished # leave the answer up until it has been spoken, plus a moment to read it
+    mode: restart
+    then:
+      - delay: 500ms
+      - wait_until:
+          condition:
+            and:
+              - not:
+                  voice_assistant.is_running:
+              - not:
+                  media_player.is_announcing: player
+          timeout: 120s
+      - delay: 4s
+      - lvgl.page.show: home_page
+
+voice_assistant:
+  id: assistant
+  microphone: mic
+  media_player: player
+  micro_wake_word: wake
+  on_client_connected:
+    - if:
+        condition:
+          switch.is_on: mic_on
+        then:
+          - micro_wake_word.start:
+  on_client_disconnected:
+    - voice_assistant.stop:
+    - micro_wake_word.stop:
+  on_listening:
+    - script.stop: voice_finished
+    - script.execute: show_listening
+  on_stt_vad_end:
+    - lvgl.label.update:
+        id: voice_state
+        text: "Thinking"
+    - lvgl.widget.show: voice_spinner
+  on_stt_end:
+    # "Stop" after the wake word ends the conversation instead of being answered
+    - if:
+        condition:
+          lambda: |-
+            std::string said;
+            for (char c : x)
+              if (isalpha((unsigned char) c)) said += (char) tolower((unsigned char) c);
+            return said == "stop" || said == "cancel" || said == "nevermind";
+        then:
+          - script.execute: cancel_voice
+    - lvgl.label.update:
+        id: voice_heard
+        text: !lambda "return x;"
+  on_tts_start:
+    - script.execute: listen_during_reply
+    - lvgl.widget.hide: voice_spinner
+    - lvgl.label.update:
+        id: voice_state
+        text: ""
+    - lvgl.label.update:
+        id: voice_reply
+        text: !lambda "return x;"
+  on_end:
+    - script.execute: voice_finished
+  on_error:
+    - logger.log:
+        level: WARN
+        format: "Voice error %s: %s"
+        args: ["code.c_str()", "message.c_str()"]
+    - lvgl.widget.hide: voice_spinner
+    - lvgl.label.update:
+        id: voice_state
+        text: ""
+    - lvgl.label.update:
+        id: voice_reply
+        text: !lambda |-
+          if (code == "stt-no-text-recognized") return "Sorry, I didn't catch that.";
+          return "Something went wrong: " + message;
+    - script.execute: voice_finished
