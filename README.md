@@ -4,7 +4,8 @@ A smart display for [Home Assistant](https://www.home-assistant.io), similar in 
 
 ## What it does
 
-- Shows the time and date, with brightness and volume sliders
+- Shows the time (12 or 24-hour), date and weather
+- Has brightness and volume sliders on its Settings screen
 - Works as a Home Assistant voice assistant. Say "Okay Nabu" (or "Hey Jarvis" or "Hey Mycroft", chosen in Home Assistant) or tap Talk. Replies are spoken and shown on screen
 - Say "Stop" to cut off a reply or an alarm, or the wake word to interrupt and ask something else
 - Runs several timers at once, set by voice or on the screen
@@ -29,7 +30,9 @@ You need the board, a speaker connected to it, a USB cable, 2.4 GHz Wi-Fi, and H
 4. On your phone, join the "Home Display Setup" network with the password shown on the screen, and pick your Wi-Fi.
 5. Add the display in Home Assistant under Settings > Devices & services.
 
-To change settings, open the address shown at the bottom of the screen in a browser on your home network. The user name is `admin` and the password is `web_password` from your `secrets.yaml`. The page isn't encrypted, so don't make it reachable from the internet.
+To change settings, open the address shown on the display's Settings screen in a browser on your home network. The user name is `admin` and the password is `web_password` from your `secrets.yaml`. The page isn't encrypted, so don't make it reachable from the internet.
+
+For the weather, enter the name of your Home Assistant weather entity, such as `weather.home`, under Weather entity on that page. To also see today's high and low, open the options of this device under ESPHome in Home Assistant and allow it to perform Home Assistant actions.
 
 Later updates can go over Wi-Fi: `esphome run home-display.yaml --device <address>`. Leave the display on for at least a minute afterwards. If it restarts sooner, it goes back to the previous version.
 
@@ -72,6 +75,7 @@ These are not stored here, but end up in the firmware you build.
 | [microWakeWord](https://github.com/kahrendt/microWakeWord) and its [models](https://github.com/esphome/micro-wake-word-models) | Apache 2.0 |
 | [Voice PE](https://github.com/esphome/home-assistant-voice-pe) sounds | See the license in that project |
 | [Inter](https://github.com/rsms/inter) font | SIL Open Font License 1.1 |
+| [Material Design Icons](https://github.com/Templarian/MaterialDesign-Webfont) weather icons | See the [license](https://github.com/Templarian/MaterialDesign/blob/master/LICENSE) in that project |
 | [ESP-SR](https://github.com/espressif/esp-sr) (echo cancelling) | Espressif's MIT variant, for use on Espressif products only |
 | [ESP-IDF](https://github.com/espressif/esp-idf), [ESP-Hosted](https://github.com/espressif/esp-hosted-mcu) and other Espressif components | Mostly Apache 2.0; see each component |
 

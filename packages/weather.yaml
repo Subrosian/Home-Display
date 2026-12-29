@@ -1,0 +1,111 @@
+# Weather on the clock page, from Home Assistant.
+
+esphome:
+  includes:
+    - firmware/weather.h
+  on_boot:
+    priority: -100 # after the saved name is loaded, before Home Assistant connects
+    then:
+      - lambda: |-
+          std::string entity = id(weather_entity).state;
+          if (entity.empty())
+            return;
+          api::global_api_server->subscribe_home_assistant_state(entity, {}, [](StringRef value) {
+            ESP_LOGD("weather", "Condition: %s", value.c_str());
+            id(weather_condition) = value.str();
+            id(draw_weather).execute();
+          });
+          api::global_api_server->subscribe_home_assistant_state(entity, std::string("temperature"), [](StringRef value) {
+            ESP_LOGD("weather", "Temperature: %s", value.c_str());
+            auto number = parse_number<float>(value.str());
+            id(weather_temperature) = number.has_value() ? str_sprintf("%.0f°", *number) : "";
+            if (id(weather_temperature) == "-0°")
+              id(weather_temperature) = "0°";
+            id(draw_weather).execute();
+          });
+
+api:
+  homeassistant_states: true
+  homeassistant_services: true
+  on_client_connected:
+    - script.execute: get_forecast
+
+font:
+  - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: font_weather
+    size: 64
+    glyphs: ["\U000F0590", "\U000F0591", "\U000F0592", "\U000F0593", "\U000F0594", "\U000F0595", "\U000F0596",
+      "\U000F0597", "\U000F0598", "\U000F0599", "\U000F059D", "\U000F059E", "\U000F067E", "\U000F067F", "\U000F0F2F"]
+
+globals:
+  - {id: weather_condition, type: std::string}
+  - {id: weather_temperature, type: std::string}
+  - {id: weather_range, type: std::string}
+
+text:
+  - platform: template
+    id: weather_entity
+    name: Weather entity
+    icon: mdi:weather-partly-cloudy
+    entity_category: config
+    mode: text
+    optimistic: true
+    restore_value: true
+    max_length: 64
+    initial_value: weather.forecast_home
+    set_action: # what to follow is told to Home Assistant once, when it connects
+      - logger.log: "Restarting to use the new weather entity"
+      - delay: 2s
+      - lambda: "App.safe_reboot();"
+    web_server: {sorting_group_id: group_device, sorting_weight: 0}
+
+interval:
+  - interval: 30min
+    startup_delay: 30min # the first one is asked for on connecting
+    then:
+      - script.execute: get_forecast
+
+script:
+  # Today's high and low. Home Assistant only answers if the display may "perform Home
+  # Assistant actions" (a setting of the device there). Without it they are just left out.
+  - id: get_forecast
+    mode: restart
+    then:
+      - delay: 5s # let the current weather arrive first
+      - wait_until:
+          condition:
+            lambda: "return api::global_api_server->is_connected() && !id(weather_temperature).empty();"
+          timeout: 10min
+      - if:
+          condition:
+            lambda: "return !id(weather_temperature).empty();"
+          then:
+            - homeassistant.action:
+                action: weather.get_forecasts
+                data:
+                  entity_id: !lambda "return id(weather_entity).state;"
+                  type: daily
+                capture_response: true
+                response_template: >-
+                  {% set day = (response.values() | first).forecast | first %}{{ 'H %s°  L %s°' |
+                  format(day.temperature | round | int, day.templow | round | int) }}
+                on_success:
+                  - lambda: |-
+                      const char *text = response["response"] | "";
+                      ESP_LOGD("weather", "Forecast: %s", text);
+                      id(weather_range) = text;
+                      id(draw_weather).execute();
+                on_error:
+                  - logger.log:
+                      level: WARN
+                      format: "No forecast: %s"
+                      args: ["error.c_str()"]
+
+  - id: draw_weather
+    then:
+      - lambda: |-
+          const auto &look = weather_look(id(weather_condition).c_str());
+          lv_label_set_text(id(weather_icon), look.icon);
+          lv_label_set_text(id(weather_temp), id(weather_temperature).c_str());
+          lv_label_set_text(id(weather_text), look.text);
+          lv_label_set_text(id(weather_high_low), id(weather_range).c_str());
