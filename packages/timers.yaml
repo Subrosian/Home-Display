@@ -1,0 +1,338 @@
+# Timers, set by voice or by touch, and their alarm. The list itself is in firmware/timers.h.
+
+esphome:
+  includes:
+    - firmware/timers.h
+
+globals:
+  - id: alarm_on # the alarm page is up
+    type: bool
+  - id: custom_minutes
+    type: int
+    initial_value: "20"
+  - id: row_ids # which timer each row of the timers page shows
+    type: std::string[4]
+
+media_player:
+  - id: !extend player
+    files:
+      - id: alarm_sound
+        file: https://github.com/esphome/home-assistant-voice-pe/raw/dev/sounds/timer_finished.flac
+
+voice_assistant:
+  on_timer_started:
+    - lambda: &timer_changed |-
+        timers::store.update(timer.id, timer.name, timer.total_seconds, timer.seconds_left, timer.is_active,
+                             esp_timer_get_time() / 1000);
+    - script.execute: draw_timers
+  on_timer_updated:
+    - lambda: *timer_changed
+    - script.execute: draw_timers
+  on_timer_cancelled:
+    - lambda: "timers::store.cancel(timer.id);"
+    - script.execute: draw_timers
+  on_timer_finished:
+    - if:
+        condition:
+          lambda: |-
+            return timers::store.finish(timer.id, timer.name, timer.total_seconds, esp_timer_get_time() / 1000);
+        then:
+          - script.execute: ring
+
+interval:
+  - interval: 250ms
+    then:
+      - if:
+          condition:
+            lambda: "return timers::store.tick(esp_timer_get_time() / 1000);"
+          then:
+            - script.execute: ring
+      - script.execute: draw_timers
+
+script:
+  - id: start_touch_timer
+    parameters:
+      minutes: int
+    then:
+      - lambda: 'timers::store.add_local(minutes * 60, "", esp_timer_get_time() / 1000);'
+      - script.execute: draw_timers
+      - lvgl.page.show: home_page
+
+  - id: ring
+    mode: restart
+    then:
+      # Let a question or reply finish first, but not forever
+      - if:
+          condition:
+            lambda: "return !id(alarm_on);"
+          then:
+            - wait_until:
+                condition:
+                  and:
+                    - not:
+                        voice_assistant.is_running:
+                    - not:
+                        media_player.is_announcing: player
+                timeout: 30s
+            - voice_assistant.stop:
+            - script.stop: voice_finished
+      - if:
+          condition:
+            lambda: "return timers::store.ringing();"
+          then:
+            - lambda: "id(alarm_on) = true;"
+            - lvgl.label.update:
+                id: alarm_name
+                text: !lambda "return timers::store.ringing_names();"
+            - lvgl.page.show: alarm_page
+            - logger.log:
+                level: INFO
+                format: "Alarm: %s"
+                args: ["timers::store.ringing_names().c_str()"]
+            - repeat: # about 10 minutes, then silent with the page left up
+                count: 200
+                then:
+                  - script.execute: hear_over_speaker
+                  - media_player.speaker.play_on_device_media_file:
+                      id: player
+                      media_file: alarm_sound
+                      announcement: true
+                  - wait_until:
+                      condition:
+                        media_player.is_announcing: player
+                      timeout: 1s
+                  - wait_until:
+                      condition:
+                        not:
+                          media_player.is_announcing: player
+                      timeout: 10s
+                  - delay: 1s
+            - script.execute: hear_normally
+
+  - id: stop_alarm
+    then:
+      - script.stop: ring
+      - lambda: |-
+          ESP_LOGI("timers", "Alarm stopped: %s", timers::store.dismiss().c_str());
+          id(alarm_on) = false;
+      - media_player.stop:
+          id: player
+          announcement: true
+      - script.execute: hear_normally
+      - script.execute: draw_timers
+      - lvgl.page.show: home_page
+
+  - id: draw_timers
+    then:
+      - lambda: |-
+          auto set_text = [](lv_obj_t *label, const std::string &text) {
+            if (text != lv_label_get_text(label))
+              lv_label_set_text(label, text.c_str());
+          };
+          auto show = [](lv_obj_t *obj, bool visible) {
+            if (visible == lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) {
+              if (visible)
+                lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+              else
+                lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            }
+          };
+          int64_t now = esp_timer_get_time() / 1000;
+          auto list = timers::store.counting(now);
+
+          lv_obj_t *pills[] = {id(pill_0), id(pill_1), id(pill_2)};
+          lv_obj_t *pill_names[] = {id(pill_name_0), id(pill_name_1), id(pill_name_2)};
+          lv_obj_t *pill_times[] = {id(pill_time_0), id(pill_time_1), id(pill_time_2)};
+          for (size_t i = 0; i < 3; i++) {
+            show(pills[i], i < list.size());
+            if (i >= list.size())
+              continue;
+            // With more than three, the last one says how many others there are
+            bool more = i == 2 && list.size() > 3;
+            set_text(pill_names[i], more ? "+" + std::to_string(list.size() - 2) + " more"
+                                         : timers::Store::title(list[i]));
+            set_text(pill_times[i], more ? "" : timers::Store::clock(list[i].remaining(now)));
+          }
+
+          lv_obj_t *rows[] = {id(row_0), id(row_1), id(row_2), id(row_3)};
+          lv_obj_t *names[] = {id(row_name_0), id(row_name_1), id(row_name_2), id(row_name_3)};
+          lv_obj_t *times[] = {id(row_time_0), id(row_time_1), id(row_time_2), id(row_time_3)};
+          lv_obj_t *bars[] = {id(row_bar_0), id(row_bar_1), id(row_bar_2), id(row_bar_3)};
+          for (size_t i = 0; i < 4; i++) {
+            show(rows[i], i < list.size());
+            id(row_ids)[i] = i < list.size() ? list[i].id : "";
+            if (i >= list.size())
+              continue;
+            int64_t left = list[i].remaining(now);
+            set_text(names[i], timers::Store::title(list[i]) + (list[i].running ? "" : " (paused)"));
+            set_text(times[i], timers::Store::clock(left));
+            lv_bar_set_value(bars[i], list[i].total ? std::min<int64_t>(1000, left / list[i].total) : 0, LV_ANIM_OFF);
+          }
+          set_text(id(timers_note), list.empty() ? "No timers running"
+                   : list.size() > 4 ? "and " + std::to_string(list.size() - 4) + " more" : "");
+
+lvgl:
+  on_idle:
+    - timeout: 60s
+      then:
+        - if:
+            condition:
+              or:
+                - lvgl.page.is_showing: timers_page
+                - lvgl.page.is_showing: new_timer_page
+            then:
+              - lvgl.page.show: home_page
+  pages:
+    - id: timers_page
+      bg_color: 0x0B0E14
+      scrollable: false
+      widgets:
+        - button: &back
+            x: 40
+            y: 20
+            width: 160
+            height: 70
+            radius: 35
+            bg_color: 0x1E293B
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Back"
+                  text_font: font_small
+                  text_color: 0xFFFFFF
+            on_click:
+              - lvgl.page.show: home_page
+        - label:
+            align: TOP_MID
+            y: 34
+            text: "Timers"
+            text_font: font_medium
+            text_color: 0xFFFFFF
+        - button:
+            align: TOP_RIGHT
+            x: -40
+            y: 20
+            width: 200
+            height: 70
+            radius: 35
+            bg_color: 0x2563EB
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "New timer"
+                  text_font: font_small
+                  text_color: 0xFFFFFF
+            on_click:
+              - lvgl.page.show: new_timer_page
+        - !include {file: widgets/timer_row.yaml, vars: {n: 0, y: 112}}
+        - !include {file: widgets/timer_row.yaml, vars: {n: 1, y: 220}}
+        - !include {file: widgets/timer_row.yaml, vars: {n: 2, y: 328}}
+        - !include {file: widgets/timer_row.yaml, vars: {n: 3, y: 436}}
+        - label:
+            id: timers_note
+            align: BOTTOM_MID
+            y: -18
+            text: "No timers running"
+            text_font: font_small
+            text_color: 0x7C889C
+
+    - id: new_timer_page
+      bg_color: 0x0B0E14
+      scrollable: false
+      widgets:
+        - button: *back
+        - label:
+            align: TOP_MID
+            y: 34
+            text: "New timer"
+            text_font: font_medium
+            text_color: 0xFFFFFF
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 50, y: 120, minutes: 1, text: "1 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 286, y: 120, minutes: 3, text: "3 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 522, y: 120, minutes: 5, text: "5 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 758, y: 120, minutes: 10, text: "10 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 50, y: 230, minutes: 15, text: "15 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 286, y: 230, minutes: 30, text: "30 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 522, y: 230, minutes: 45, text: "45 min"}}
+        - !include {file: widgets/timer_preset.yaml, vars: {x: 758, y: 230, minutes: 60, text: "1 hour"}}
+        - !include {file: widgets/timer_adjust.yaml, vars: {x: 50, minutes: -5, text: "-5"}}
+        - !include {file: widgets/timer_adjust.yaml, vars: {x: 180, minutes: -1, text: "-1"}}
+        - !include {file: widgets/timer_adjust.yaml, vars: {x: 734, minutes: 1, text: "+1"}}
+        - !include {file: widgets/timer_adjust.yaml, vars: {x: 864, minutes: 5, text: "+5"}}
+        - label:
+            id: custom_label
+            align: TOP_MID
+            y: 393
+            text: "20 min"
+            text_font: font_reply
+            text_color: 0xFFFFFF
+        - button:
+            align: BOTTOM_MID
+            y: -24
+            width: 360
+            height: 84
+            radius: 42
+            bg_color: 0x2563EB
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Start"
+                  text_font: font_medium
+                  text_color: 0xFFFFFF
+            on_click:
+              - script.execute:
+                  id: start_touch_timer
+                  minutes: !lambda "return id(custom_minutes);"
+
+    - id: alarm_page
+      bg_color: 0x7C2D12
+      scrollable: false
+      widgets:
+        - label:
+            align: TOP_MID
+            y: 80
+            text: "Time's up"
+            text_font: font_medium
+            text_color: 0xFED7AA
+        - label:
+            id: alarm_name
+            align: TOP_MID
+            y: 150
+            width: 900
+            text: ""
+            text_align: CENTER
+            long_mode: WRAP
+            text_font: font_reply
+            text_color: 0xFFFFFF
+        - button:
+            align: BOTTOM_MID
+            y: -150
+            width: 560
+            height: 140
+            radius: 70
+            bg_color: 0xFFFFFF
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Stop"
+                  text_font: font_reply
+                  text_color: 0x7C2D12
+            on_click:
+              - script.execute: stop_alarm
+        - button:
+            align: BOTTOM_MID
+            y: -40
+            width: 360
+            height: 80
+            radius: 40
+            bg_color: 0x9A3412
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "1 more minute"
+                  text_font: font_small
+                  text_color: 0xFFFFFF
+            on_click:
+              - lambda: |-
+                  timers::store.add_local(60, timers::store.ringing_names(), esp_timer_get_time() / 1000);
+              - script.execute: stop_alarm

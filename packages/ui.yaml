@@ -90,6 +90,47 @@ lvgl:
               - media_player.volume_set:
                   id: player
                   volume: !lambda "return x / 100.0f;"
+        - obj: # running timers
+            align: TOP_MID
+            y: 18
+            width: 984
+            height: 84
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            layout:
+              type: flex
+              flex_flow: row
+              flex_align_main: center
+              flex_align_cross: center
+              pad_column: 24
+            widgets:
+              - !include {file: widgets/timer_pill.yaml, vars: {n: 0}}
+              - !include {file: widgets/timer_pill.yaml, vars: {n: 1}}
+              - !include {file: widgets/timer_pill.yaml, vars: {n: 2}}
+        - button:
+            align: BOTTOM_RIGHT
+            x: -30
+            y: -130
+            width: 180
+            height: 80
+            radius: 40
+            bg_color: 0x1E293B
+            widgets:
+              - label:
+                  align: CENTER
+                  text: "Timers"
+                  text_font: font_medium
+                  text_color: 0xFFFFFF
+            on_click:
+              - if:
+                  condition:
+                    lambda: "return timers::store.counting(0).empty();"
+                  then:
+                    - lvgl.page.show: new_timer_page
+                  else:
+                    - lvgl.page.show: timers_page
         - button: # talk without the wake word
             align: BOTTOM_RIGHT
             x: -30
