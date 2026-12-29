@@ -15,3 +15,4 @@ packages:
   voice: !include packages/voice.yaml
   timers: !include packages/timers.yaml
   settings: !include packages/settings.yaml
+  weather: !include packages/weather.yaml
