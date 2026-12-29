@@ -1,0 +1,95 @@
+# Microphones, speaker and echo cancelling on the Waveshare 7B.
+#
+# The microphone chip (ES7210) and speaker chip (ES8311) share their clock pins, so one
+# component has to run both: esp_audio_stack (MIT, github.com/n-IA-hane/esphome-audio-stack).
+# Wiring, from Waveshare's schematic: ES7210 MIC1 + MIC2 are the microphones and MIC3 is
+# the ES8311's output, fed back so our own sound can be removed from what we hear.
+
+external_components:
+  - source: github://n-IA-hane/esphome-audio-stack@v2026.12.2
+    components: [esp_audio_stack, esp_afe]
+
+esp32:
+  framework:
+    sdkconfig_options:
+      CONFIG_ESP_MM_CACHE_MSYNC_C2M_CHUNKED_OPS: "y"
+
+output:
+  - platform: gpio
+    id: speaker_amp
+    pin: GPIO53
+
+esp_audio_stack:
+  id: audio_stack
+  i2s_mclk_pin: GPIO13
+  i2s_bclk_pin: GPIO12
+  i2s_lrclk_pin: GPIO10
+  i2s_din_pin: GPIO11
+  i2s_dout_pin: GPIO9
+  sample_rate: 48000
+  output_sample_rate: 16000
+  slot_bit_width: 16
+  # The ES7210 sends its inputs in the order MIC1, MIC3, MIC2, MIC4
+  use_tdm_reference: true
+  tdm_total_slots: 4
+  tdm_mic_slots: [0, 2]
+  tdm_ref_slot: 1
+  mic_mix: average
+  buffers_in_psram: true
+  task_core: 1
+  processor_id: voice_cleanup
+  codec:
+    i2c_id: bus_a
+    input:
+      type: es7210
+      address: 0x40
+      gain_db: 30
+      ref_channel: 2 # MIC3, counted from 0
+      ref_gain_db: 24
+    output:
+      type: es8311
+      address: 0x18
+      no_dac_ref: true
+  on_amplifier_required:
+    - script.stop: amp_off_later
+    - output.turn_on: speaker_amp
+  on_amplifier_idle:
+    - script.execute: amp_off_later
+
+script:
+  - id: amp_off_later # avoids a click between sounds that follow each other
+    mode: restart
+    then:
+      - delay: 30s
+      - output.turn_off: speaker_amp
+
+esp_afe:
+  id: voice_cleanup
+  type: sr
+  mode: low_cost
+  mic_num: 1
+  aec_enabled: true
+  aec_nlp_level: normal
+  # Off: on this chip the library's noise reduction adds a full-volume click every 1024
+  # samples, which hid the wake word. It isn't recommended for speech recognition anyway.
+  ns_enabled: false
+  agc_enabled: false
+  task_priority: 18
+  feed_task_priority: 18
+  fetch_task_priority: 18
+
+microphone:
+  - platform: esp_audio_stack
+    id: mic
+
+speaker:
+  - platform: esp_audio_stack
+    id: speaker_out
+    sample_rate: 48000
+    bits_per_sample: 16
+    buffer_duration: 500ms
+    timeout: 1s
+    amplifier_settle_time: 250ms
+  - platform: resampler
+    id: voice_speaker
+    output_speaker: speaker_out

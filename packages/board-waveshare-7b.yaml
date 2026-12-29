@@ -1,0 +1,91 @@
+# Everything specific to the Waveshare 7B. Pin numbers and panel settings were
+# cross-checked against two MIT-licensed projects that run on this board:
+#   github.com/Axellum/M5-Tab5-ESPHome-LVGL and github.com/joelhagvall/jarvis-panel
+
+esphome:
+  includes:
+    - firmware/p4_cache_fix.h
+
+esp32:
+  variant: esp32p4
+  engineering_sample: false # chip revision 3.x; older 1.x chips need true
+  cpu_frequency: 400MHz
+  flash_size: 32MB
+  framework:
+    type: esp-idf
+    advanced:
+      enable_idf_experimental_features: true # needed for updates with 32 MB flash
+      # Run from PSRAM so flash writes (updates, saved settings) don't make the screen flicker
+      execute_from_psram: true
+
+psram:
+  mode: hex
+  speed: 200MHz
+
+esp_ldo: # powers the display link
+  - voltage: 2.5V
+    channel: 3
+
+# Wi-Fi comes from a second chip, an ESP32-C6
+esp32_hosted:
+  variant: esp32c6
+  slot: 1
+  clk_pin: GPIO18
+  cmd_pin: GPIO19
+  d0_pin: GPIO14
+  d1_pin: GPIO15
+  d2_pin: GPIO16
+  d3_pin: GPIO17
+  reset_pin: GPIO54
+
+# Firmware for the Wi-Fi chip, carried inside ours so it can be updated without a network.
+# Keep the version equal to the esp_hosted version ESPHome uses (3.1.0 for ESPHome 2026.12.3).
+update:
+  - platform: esp32_hosted
+    id: wifi_chip_update
+    name: Wi-Fi chip firmware
+    type: embedded
+    url: https://esphome.github.io/esp-hosted-firmware/v3.1.0/network_adapter_esp32c6.bin
+    sha256: 4ac31b47eb3bf7e239e657173dcb317433a2cc7799a4ec518aeda9856d06d614
+
+i2c:
+  - id: bus_a
+    sda: GPIO7
+    scl: GPIO8
+    frequency: 400kHz
+
+display:
+  - platform: mipi_dsi
+    id: panel
+    model: WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: gt911
+    id: touch
+    i2c_id: bus_a
+    reset_pin: GPIO23
+    update_interval: 50ms
+    transform:
+      mirror_x: true
+      mirror_y: true
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin:
+      number: GPIO32
+      inverted: true
+    frequency: 5000Hz
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Screen
+    output: backlight_pwm
+    gamma_correct: 1.0
+    restore_mode: RESTORE_DEFAULT_ON
+    initial_state:
+      brightness: 75%
+    default_transition_length: 250ms
