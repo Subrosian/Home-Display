@@ -9,13 +9,15 @@ A smart display for [Home Assistant](https://www.home-assistant.io), similar in 
 - Say "Stop" to cut off a reply or an alarm, or the wake word to interrupt and ask something else
 - Runs several timers at once, set by voice or on the screen
 - Joins your Wi-Fi from a phone, with no computer needed
+- Has a settings web page for brightness, volume, night mode, wake word, microphone and changing Wi-Fi
+- Can dim the screen at night, between times you choose
 
 Good to know about timers:
 
 - Timers set on the screen are not known to Home Assistant, and are lost if the display restarts
 - Cancelling a voice timer on the screen removes it from the display only. Home Assistant keeps counting it silently
 
-A settings web page and a night mode are planned. Music streaming is not.
+Music streaming is not planned.
 
 ## Installing
 
@@ -26,6 +28,10 @@ You need the board, a speaker connected to it, a USB cable, 2.4 GHz Wi-Fi, and H
 3. Connect the board's "USB TO UART" port and run `esphome run home-display.yaml`.
 4. On your phone, join the "Home Display Setup" network with the password shown on the screen, and pick your Wi-Fi.
 5. Add the display in Home Assistant under Settings > Devices & services.
+
+To change settings, open the address shown at the bottom of the screen in a browser on your home network. The user name is `admin` and the password is `web_password` from your `secrets.yaml`. The page isn't encrypted, so don't make it reachable from the internet.
+
+Later updates can go over Wi-Fi: `esphome run home-display.yaml --device <address>`. Leave the display on for at least a minute afterwards. If it restarts sooner, it goes back to the previous version.
 
 If the screen stays black after many quick restarts, the display is in safe mode. Leave it on for a minute, then unplug it and plug it back in.
 

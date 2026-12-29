@@ -82,7 +82,7 @@ output:
 light:
   - platform: monochromatic
     id: backlight
-    name: Screen
+    internal: true # the brightness settings control it, see settings.yaml
     output: backlight_pwm
     gamma_correct: 1.0
     restore_mode: RESTORE_DEFAULT_ON

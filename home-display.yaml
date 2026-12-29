@@ -8,9 +8,10 @@ esphome:
   min_version: 2026.12.2
 
 packages:
+  ui: !include packages/ui.yaml # first, because the display starts on its first page
   board: !include packages/board-waveshare-7b.yaml
   audio: !include packages/audio-waveshare-7b.yaml
   network: !include packages/network.yaml
   voice: !include packages/voice.yaml
   timers: !include packages/timers.yaml
-  ui: !include packages/ui.yaml
+  settings: !include packages/settings.yaml
