@@ -1,6 +1,11 @@
 # Wi-Fi, Home Assistant connection and updates.
 # Wi-Fi details are entered from a phone and stored on the device, never in this project.
 
+esphome:
+  on_boot:
+    then:
+      - text_sensor.template.publish: {id: version_text, state: "${version}"}
+
 logger:
   level: DEBUG
   hardware_uart: UART0 # the "USB TO UART" port
@@ -62,6 +67,12 @@ sensor:
     entity_category: diagnostic
 
 text_sensor:
+  - platform: template
+    id: version_text
+    name: Firmware version
+    icon: mdi:tag-outline
+    entity_category: diagnostic
+    web_server: {sorting_group_id: group_device, sorting_weight: 2}
   - platform: wifi_info
     ip_address:
       name: IP address

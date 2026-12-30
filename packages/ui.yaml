@@ -443,7 +443,7 @@ interval:
                         return "Waiting for Home Assistant. If I'm not added there yet,\nmy address is " + id(ip_text).state;
             - lvgl.label.update:
                 id: address_label
-                text: !lambda 'return "More settings in a web browser: http://" + id(ip_text).state;'
+                text: !lambda 'return std::string("More settings in a web browser: http://" + id(ip_text).state + "\nVersion ${version}");'
           else:
             - lvgl.label.update:
                 id: status_label
