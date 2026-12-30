@@ -6,9 +6,9 @@ A smart display for [Home Assistant](https://www.home-assistant.io), similar in 
 
 - Shows the time (12 or 24-hour), date and weather
 - Has brightness and volume sliders on its Settings screen
-- Works as a Home Assistant voice assistant. Say "Okay Nabu" (or "Hey Jarvis" or "Hey Mycroft", chosen in Home Assistant) or tap Talk. Replies are spoken and shown on screen
+- Works as a Home Assistant voice assistant. Say "Okay Nabu" (or "Hey Jarvis" or "Hey Mycroft", chosen in Home Assistant) or tap the microphone. Replies are spoken and shown on screen
 - Say "Stop" to cut off a reply or an alarm, or the wake word to interrupt and ask something else
-- Runs several timers at once, set by voice or on the screen
+- Runs several timers at once, set by voice or on the screen, with large countdowns on the clock page
 - Joins your Wi-Fi from a phone, with no computer needed
 - Has a settings web page for brightness, volume, night mode, wake word, microphone and changing Wi-Fi
 - Can dim the screen at night, between times you choose
@@ -75,7 +75,7 @@ These are not stored here, but end up in the firmware you build.
 | [microWakeWord](https://github.com/kahrendt/microWakeWord) and its [models](https://github.com/esphome/micro-wake-word-models) | Apache 2.0 |
 | [Voice PE](https://github.com/esphome/home-assistant-voice-pe) sounds | See the license in that project |
 | [Inter](https://github.com/rsms/inter) font | SIL Open Font License 1.1 |
-| [Material Design Icons](https://github.com/Templarian/MaterialDesign-Webfont) weather icons | See the [license](https://github.com/Templarian/MaterialDesign/blob/master/LICENSE) in that project |
+| [Material Design Icons](https://github.com/Templarian/MaterialDesign-Webfont) weather and button icons | See the [license](https://github.com/Templarian/MaterialDesign/blob/master/LICENSE) in that project |
 | [ESP-SR](https://github.com/espressif/esp-sr) (echo cancelling) | Espressif's MIT variant, for use on Espressif products only |
 | [ESP-IDF](https://github.com/espressif/esp-idf), [ESP-Hosted](https://github.com/espressif/esp-hosted-mcu) and other Espressif components | Mostly Apache 2.0; see each component |
 
