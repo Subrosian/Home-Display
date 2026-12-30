@@ -1,5 +1,13 @@
 # The screen: clock with quick controls, and the voice page.
 
+esphome:
+  includes:
+    - firmware/voice_wave.h
+  on_boot:
+    priority: -100
+    then:
+      - lambda: "voice_wave.create(id(listen_view), id(listen_ring));"
+
 substitutions:
   setup_password: !secret setup_ap_password # shown on screen while Wi-Fi is not set up
 
@@ -25,6 +33,21 @@ font:
     glyphsets: [GF_Latin_Core]
     ignore_missing_glyphs: true
 
+  # Countdowns, for one, two or three timers side by side
+  - {file: "gfonts://Inter@400", id: font_timer_1, size: 150, glyphs: "0123456789:"}
+  - {file: "gfonts://Inter@400", id: font_timer_2, size: 100, glyphs: "0123456789:"}
+  - {file: "gfonts://Inter@400", id: font_timer_3, size: 64, glyphs: "0123456789:"}
+
+  # Material Design Icons: cog, timer-outline, microphone, close
+  - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: font_icons
+    size: 52
+    glyphs: ["\U000F0493", "\U000F051B", "\U000F036C", "\U000F0156"]
+  - file: https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/v7.4.47/fonts/materialdesignicons-webfont.ttf
+    id: font_microphone
+    size: 150
+    glyphs: ["\U000F036C"]
+
 lvgl:
   displays: panel
   touchscreens: touch
@@ -43,6 +66,7 @@ lvgl:
       scrollable: false
       widgets:
         - obj:
+            id: clock_row
             align: CENTER
             y: -90
             width: 984
@@ -76,37 +100,39 @@ lvgl:
             text: "Waiting for Home Assistant"
             text_font: font_medium
             text_color: 0xA9B4C6
-        - obj: # running timers
-            align: TOP_MID
-            y: 18
+        - obj: # running timers, in place of the date and weather
+            align: CENTER
+            y: 50
             width: 984
-            height: 84
+            height: 250
             bg_opa: TRANSP
             border_width: 0
             pad_all: 0
             scrollable: false
+            clickable: false
             layout:
               type: flex
               flex_flow: row
               flex_align_main: center
               flex_align_cross: center
-              pad_column: 24
+              pad_column: 20
             widgets:
-              - !include {file: widgets/timer_pill.yaml, vars: {n: 0}}
-              - !include {file: widgets/timer_pill.yaml, vars: {n: 1}}
-              - !include {file: widgets/timer_pill.yaml, vars: {n: 2}}
+              - !include {file: widgets/timer_card.yaml, vars: {n: 0}}
+              - !include {file: widgets/timer_card.yaml, vars: {n: 1}}
+              - !include {file: widgets/timer_card.yaml, vars: {n: 2}}
         - button:
             align: BOTTOM_MID
-            y: -28
-            width: 220
-            height: 80
-            radius: 40
+            x: 170
+            y: -24
+            width: 84
+            height: 84
+            radius: 42
             bg_color: 0x1E293B
             widgets:
               - label:
                   align: CENTER
-                  text: "Timers"
-                  text_font: font_medium
+                  text: "\U000F051B" # Timers
+                  text_font: font_icons
                   text_color: 0xFFFFFF
             on_click:
               - if:
@@ -118,33 +144,33 @@ lvgl:
                     - lvgl.page.show: timers_page
         - button:
             align: BOTTOM_MID
-            x: -250
-            y: -28
-            width: 220
-            height: 80
-            radius: 40
+            x: -170
+            y: -24
+            width: 84
+            height: 84
+            radius: 42
             bg_color: 0x1E293B
             widgets:
               - label:
                   align: CENTER
-                  text: "Settings"
-                  text_font: font_medium
+                  text: "\U000F0493" # Settings
+                  text_font: font_icons
                   text_color: 0xFFFFFF
             on_click:
               - lvgl.page.show: settings_page
         - button: # talk without the wake word
             align: BOTTOM_MID
-            x: 250
-            y: -28
-            width: 220
-            height: 80
-            radius: 40
+            x: 0
+            y: -14
+            width: 104
+            height: 104
+            radius: 52
             bg_color: 0x2563EB
             widgets:
               - label:
                   align: CENTER
-                  text: "Talk"
-                  text_font: font_medium
+                  text: "\U000F036C" # Talk
+                  text_font: font_icons
                   text_color: 0xFFFFFF
             on_click:
               - script.execute:
@@ -311,6 +337,30 @@ lvgl:
             long_mode: WRAP
             text_font: font_reply
             text_color: 0xFFFFFF
+        - obj:
+            id: listen_view
+            align: CENTER
+            y: 40
+            width: 1024
+            height: 320
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            widgets: # the bars beside it are made by voice_wave.h
+              - obj:
+                  id: listen_ring
+                  align: CENTER
+                  width: 230
+                  height: 230
+                  radius: 160
+                  bg_color: 0x1D4ED8
+                  border_width: 0
+              - label:
+                  align: CENTER
+                  text: "\U000F036C"
+                  text_font: font_microphone
+                  text_color: 0xFFFFFF
         - spinner:
             id: voice_spinner
             align: CENTER
@@ -337,6 +387,8 @@ script:
   - id: show_listening
     then:
       - lvgl.widget.hide: voice_spinner
+      - lambda: "voice_wave.clear();"
+      - lvgl.widget.show: listen_view
       - lvgl.label.update:
           id: voice_state
           text: "Listening"
@@ -403,9 +455,3 @@ interval:
                   if (wifi::global_wifi_component->has_sta())
                     return "Connecting to Wi-Fi";
                   return "To set up Wi-Fi, join \"Home Display Setup\"\nfrom your phone. Password: ${setup_password}";
-      - lambda: |-
-          // The weather and a message share one place
-          if (lv_label_get_text(id(status_label))[0] == 0)
-            lv_obj_remove_flag(id(weather_row), LV_OBJ_FLAG_HIDDEN);
-          else
-            lv_obj_add_flag(id(weather_row), LV_OBJ_FLAG_HIDDEN);
