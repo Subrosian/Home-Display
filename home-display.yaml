@@ -1,8 +1,14 @@
 # Home Display: Home Assistant voice satellite with a screen.
 # Board: Waveshare ESP32-P4-WIFI6-Touch-LCD-7B (7", 1024x600)
 
+substitutions:
+  version: "1.0" # shown on both settings pages and in Home Assistant
+
 esphome:
   name: home-display
+  project:
+    name: subrosian.home-display
+    version: ${version}
   friendly_name: Home Display
   name_add_mac_suffix: true
   min_version: 2026.12.2

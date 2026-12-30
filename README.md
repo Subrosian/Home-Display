@@ -24,11 +24,37 @@ Music streaming is not planned.
 
 You need the board, a speaker connected to it, a USB cable, 2.4 GHz Wi-Fi, and Home Assistant with a voice assistant set up.
 
-1. Install ESPHome 2026.12.2 or newer. The project is tested with 2026.12.3.
-2. Copy `secrets.yaml.example` to `secrets.yaml` and choose your own passwords.
-3. Connect the board's "USB TO UART" port and run `esphome run home-display.yaml`.
-4. On your phone, join the "Home Display Setup" network with the password shown on the screen, and pick your Wi-Fi.
-5. Add the display in Home Assistant under Settings > Devices & services.
+There is no ready-made firmware file to download (see [why](#licenses-and-credits)), so your computer builds it. These steps are for a Mac or Linux. The first build downloads several gigabytes and can take a while.
+
+1. **Install uv**, which fetches everything else: follow [its instructions](https://docs.astral.sh/uv/getting-started/installation/). Then open a new terminal window and install ESPHome:
+
+   ```
+   uv tool install --python 3.13 esphome==2026.12.3
+   ```
+
+2. **Download this project.** Get "Source code (zip)" from the [latest release](https://github.com/Subrosian/Home-Display/releases/latest) and unpack it. In the terminal, type `cd `, drag the unpacked folder into the window and press Return.
+
+3. **Choose your passwords.** Make your own copy of the example file, then open `secrets.yaml` in a text editor and replace all three:
+
+   ```
+   cp secrets.yaml.example secrets.yaml
+   ```
+
+   Keep this file safe and private. You need it for updates.
+
+4. **Install it.** Connect the board's "USB TO UART" port to the computer and run the command below. If it asks, choose the USB serial port. This replaces whatever is on the board.
+
+   ```
+   esphome run home-display.yaml
+   ```
+
+   When the clock page appears, press Ctrl+C to stop showing the log.
+
+5. **Update the Wi-Fi chip** if the screen shows an orange button for it. Tap it and leave the power connected until the display restarts.
+
+6. **Join your Wi-Fi.** On your phone, join the "Home Display Setup" network with the password shown on the screen, and pick your Wi-Fi. Setup closes 15 minutes after power-on; unplug the display and plug it back in to reopen it.
+
+7. **Add it in Home Assistant** under Settings > Devices & services. If it isn't found there, add the ESPHome integration by hand with the address shown on the display.
 
 To change settings, open the address shown on the display's Settings screen in a browser on your home network. The user name is `admin` and the password is `web_password` from your `secrets.yaml`. The page isn't encrypted, so don't make it reachable from the internet.
 
