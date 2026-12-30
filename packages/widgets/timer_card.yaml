@@ -1,0 +1,61 @@
+# One large countdown on the clock page. Width and text size are set in timers.yaml. Vars: n
+obj:
+  id: card_${n}
+  hidden: true
+  width: 300
+  height: 250
+  radius: 32
+  bg_color: 0x1E293B
+  border_width: 0
+  pad_all: 0
+  scrollable: false
+  widgets:
+    - label:
+        id: card_name_${n}
+        align: TOP_MID
+        y: 18
+        width: 160
+        height: 44
+        text_align: CENTER
+        long_mode: DOT
+        text: ""
+        text_font: font_medium
+        text_color: 0xA9B4C6
+    - label:
+        id: card_time_${n}
+        align: CENTER
+        y: 8
+        text: ""
+        text_font: font_timer_3
+        text_color: 0xFFFFFF
+    - bar:
+        id: card_bar_${n}
+        align: BOTTOM_MID
+        y: -24
+        width: 86%
+        height: 14
+        min_value: 0
+        max_value: 1000
+        value: 0
+        bg_color: 0x334155
+        indicator:
+          bg_color: 0x60A5FA
+    - button: # cancel
+        align: TOP_RIGHT
+        x: -10
+        y: 10
+        width: 64
+        height: 64
+        radius: 32
+        bg_color: 0x334155
+        widgets:
+          - label:
+              align: CENTER
+              text: "\U000F0156"
+              text_font: font_icons
+              text_color: 0xFFFFFF
+        on_click:
+          - lambda: "timers::store.cancel(id(card_ids)[${n}]);"
+          - script.execute: draw_timers
+  on_click:
+    - lvgl.page.show: timers_page

@@ -179,6 +179,7 @@ voice_assistant:
     - lvgl.label.update:
         id: voice_state
         text: "Thinking"
+    - lvgl.widget.hide: listen_view
     - lvgl.widget.show: voice_spinner
   on_stt_end:
     # "Stop" after the wake word ends the conversation instead of being answered
@@ -196,6 +197,7 @@ voice_assistant:
         text: !lambda "return x;"
   on_tts_start:
     - script.execute: listen_during_reply
+    - lvgl.widget.hide: listen_view
     - lvgl.widget.hide: voice_spinner
     - lvgl.label.update:
         id: voice_state
@@ -210,6 +212,7 @@ voice_assistant:
         level: WARN
         format: "Voice error %s: %s"
         args: ["code.c_str()", "message.c_str()"]
+    - lvgl.widget.hide: listen_view
     - lvgl.widget.hide: voice_spinner
     - lvgl.label.update:
         id: voice_state
@@ -220,3 +223,17 @@ voice_assistant:
           if (code == "stt-no-text-recognized") return "Sorry, I didn't catch that.";
           return "Something went wrong: " + message;
     - script.execute: voice_finished
+
+# How loud it is, for the bars on the listening screen
+sensor:
+  - platform: sound_level
+    microphone: mic
+    passive: true
+    measurement_duration: 50ms
+    rms:
+      id: mic_level
+      internal: true
+      on_value:
+        - lambda: |-
+            if (id(voice_page)->is_showing() && !lv_obj_has_flag(id(listen_view), LV_OBJ_FLAG_HIDDEN))
+              voice_wave.add(x);

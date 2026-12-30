@@ -10,6 +10,8 @@ globals:
   - id: custom_minutes
     type: int
     initial_value: "20"
+  - id: card_ids # which timer each countdown on the clock page shows
+    type: std::string[3]
   - id: row_ids # which timer each row of the timers page shows
     type: std::string[4]
 
@@ -140,18 +142,54 @@ script:
           int64_t now = esp_timer_get_time() / 1000;
           auto list = timers::store.counting(now);
 
-          lv_obj_t *pills[] = {id(pill_0), id(pill_1), id(pill_2)};
-          lv_obj_t *pill_names[] = {id(pill_name_0), id(pill_name_1), id(pill_name_2)};
-          lv_obj_t *pill_times[] = {id(pill_time_0), id(pill_time_1), id(pill_time_2)};
+          // Large countdowns on the clock page. They take the place of the date and weather.
+          bool any = !list.empty();
+          static bool moved = false;
+          if (any != moved) {
+            moved = any;
+            lv_obj_set_y(id(clock_row), any ? -190 : -90);
+          }
+          show(id(date_label), !any);
+          show(id(status_label), !any);
+          show(id(weather_row), !any && lv_label_get_text(id(status_label))[0] == 0); // a message goes first
+
+          lv_obj_t *cards[] = {id(card_0), id(card_1), id(card_2)};
+          lv_obj_t *card_names[] = {id(card_name_0), id(card_name_1), id(card_name_2)};
+          lv_obj_t *card_times[] = {id(card_time_0), id(card_time_1), id(card_time_2)};
+          lv_obj_t *card_bars[] = {id(card_bar_0), id(card_bar_1), id(card_bar_2)};
+          size_t shown = std::min<size_t>(3, list.size());
+          static size_t sized = 0;
+          if (shown != sized && shown > 0) {
+            sized = shown;
+            const int widths[] = {984, 482, 314};
+            const lv_font_t *fonts[] = {id(font_timer_1)->get_lv_font(), id(font_timer_2)->get_lv_font(),
+                                        id(font_timer_3)->get_lv_font()};
+            for (size_t i = 0; i < 3; i++) {
+              lv_obj_set_width(cards[i], widths[shown - 1]);
+              lv_obj_set_width(card_names[i], widths[shown - 1] - 156); // clear of the cancel button
+              lv_obj_set_style_text_font(card_times[i], fonts[shown - 1], 0);
+            }
+          }
+          static uint32_t colors[3] = {0, 0, 0};
           for (size_t i = 0; i < 3; i++) {
-            show(pills[i], i < list.size());
-            if (i >= list.size())
+            show(cards[i], i < shown);
+            id(card_ids)[i] = i < shown ? list[i].id : "";
+            if (i >= shown)
               continue;
-            // With more than three, the last one says how many others there are
-            bool more = i == 2 && list.size() > 3;
-            set_text(pill_names[i], more ? "+" + std::to_string(list.size() - 2) + " more"
-                                         : timers::Store::title(list[i]));
-            set_text(pill_times[i], more ? "" : timers::Store::clock(list[i].remaining(now)));
+            int64_t left = list[i].remaining(now);
+            std::string name = timers::Store::title(list[i]) + (list[i].running ? "" : " (paused)");
+            if (i == 2 && list.size() > 3)
+              name += "  +" + std::to_string(list.size() - 3) + " more";
+            set_text(card_names[i], name);
+            set_text(card_times[i], timers::Store::clock(left));
+            lv_bar_set_value(card_bars[i], list[i].total ? std::min<int64_t>(1000, left / list[i].total) : 0, LV_ANIM_OFF);
+            // Amber for the last minute, red for the last 10 seconds
+            uint32_t color = left <= 10000 ? 0xF87171 : left <= 60000 ? 0xFBBF24 : 0x60A5FA;
+            if (color != colors[i]) {
+              colors[i] = color;
+              lv_obj_set_style_bg_color(card_bars[i], lv_color_hex(color), LV_PART_INDICATOR);
+              lv_obj_set_style_text_color(card_times[i], lv_color_hex(color == 0x60A5FA ? 0xFFFFFF : color), 0);
+            }
           }
 
           lv_obj_t *rows[] = {id(row_0), id(row_1), id(row_2), id(row_3)};
